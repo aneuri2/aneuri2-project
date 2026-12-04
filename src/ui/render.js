@@ -1,5 +1,6 @@
 /**
  * 세븐 원더스 듀얼 (7 Wonders Duel) BGA 스타일 UI 렌더러
+ * - CardArtworks 및 Icons SVG 모듈을 사용하여 실물 카드(2:3.1) 및 불가사의(1.55:1) 렌더링
  */
 (function (root) {
   const SWDuel = (root.SWDuel = root.SWDuel || {});
@@ -12,60 +13,8 @@
       .replace(/"/g, '&quot;');
   }
 
-  function renderCardEffectMain(card) {
-    const { Cards, Icons } = SWDuel;
-    const e = card.effect || {};
-    const parts = [];
-    if (e.resources) {
-      for (const [res, amt] of Object.entries(e.resources)) {
-        for (let i = 0; i < amt; i++) parts.push(Icons.resourcePill(res, 1));
-      }
-    }
-    if (e.flexResources) {
-      parts.push(
-        `<span class="eff-flex">${e.flexResources.map((r) => Icons.RESOURCE_META[r].short).join('/')} 택1</span>`
-      );
-    }
-    if (e.tradeDiscount) {
-      parts.push(
-        `<span class="eff-trade">${e.tradeDiscount.map((r) => Icons.RESOURCE_META[r].short).join('·')} 1원교역</span>`
-      );
-    }
-    if (e.coins) parts.push(`<span class="eff-coin">+${e.coins}원</span>`);
-    if (e.coinsPerColor) {
-      const cName = { brown: '갈', gray: '회', red: '빨', yellow: '노' }[e.coinsPerColor.color];
-      parts.push(`<span class="eff-coin">${cName}×${e.coinsPerColor.amount}원</span>`);
-    }
-    if (e.coinsPerWonder) parts.push(`<span class="eff-coin">불가×${e.coinsPerWonder}원</span>`);
-    if (e.shields) parts.push(`<span class="eff-shield">⚔+${e.shields}</span>`);
-    if (e.science) parts.push(Icons.scienceBadge(e.science));
-    if (e.vp) parts.push(`<span class="eff-vp">🏆${e.vp}</span>`);
-    if (e.guild) {
-      parts.push(`<span class="eff-guild">${escapeHtml(e.guild.desc)}</span>`);
-    }
-    return parts.join(' ') || escapeHtml(Cards.describeCardEffect(card));
-  }
-
-  function renderCostBadge(costInfo, viewerIsCurrent) {
-    if (!viewerIsCurrent || !costInfo) return '';
-    if (costInfo.isFreeChain) {
-      const bonus = costInfo.urbanismBonus ? ` +${costInfo.urbanismBonus}원` : '';
-      return `<div class="live-badge badge-chain" title="연쇄 무료 건설 가능">연쇄 무료${bonus}</div>`;
-    }
-    if (costInfo.affordable) {
-      const cls = costInfo.totalCoins === 0 ? 'badge-free' : 'badge-ok';
-      const label = costInfo.totalCoins === 0 ? '건설 무료' : `건설 ${costInfo.totalCoins}원`;
-      const title =
-        costInfo.tradeCoins > 0
-          ? `기본 ${costInfo.baseCoins}원 + 교역 ${costInfo.tradeCoins}원`
-          : `기본 ${costInfo.baseCoins}원`;
-      return `<div class="live-badge ${cls}" title="${title}">${label}</div>`;
-    }
-    return `<div class="live-badge badge-no" title="필요 코인 ${costInfo.totalCoins}원 (교역 ${costInfo.tradeCoins}원 포함)">부족 ${costInfo.totalCoins}원</div>`;
-  }
-
   function renderPyramid(state, uiState) {
-    const { Engine, Cost, Icons, Cards } = SWDuel;
+    const { Engine, Cost, CardArtworks } = SWDuel;
     if (state.phase === 'WONDER_DRAFT') {
       return '<div class="pyramid-placeholder">불가사의 드래프트가 완료되면 피라미드가 배치됩니다.</div>';
     }
@@ -80,6 +29,8 @@
     const maxCol = Math.max(...state.pyramid.map((s) => s.col));
     const minCol = Math.min(...state.pyramid.map((s) => s.col));
     const spanCols = maxCol - minCol + 2; // 반칸 단위 전체 너비
+    const rowDivisor = state.age === 3 ? maxRow + 2.95 : maxRow + 2.15;
+    const widthUnits = state.age === 3 ? 1.84 : 1.88;
 
     const cardsHtml = state.pyramid
       .map((slot) => {
@@ -87,43 +38,33 @@
         const isOpen = availableSet.has(slot.slotIndex);
         const isSelected = uiState.selectedSlot === slot.slotIndex;
         const leftPct = ((slot.col - minCol) / spanCols) * 100;
-        const widthPct = (1.85 / spanCols) * 100;
-        const topPct = (slot.row / (maxRow + 1.15)) * 100;
+        const widthPct = (widthUnits / spanCols) * 100;
+        const topPct = (slot.row / rowDivisor) * 100;
+        const zOrder = 10 + slot.row * 2;
+        const posStyle = `left:${leftPct.toFixed(3)}%; top:${topPct.toFixed(3)}%; width:${widthPct.toFixed(3)}%; z-index:${isSelected ? 60 : zOrder};`;
 
         if (!slot.faceUp) {
           const backType = slot.card.isGuild ? 'guild' : `age${state.age}`;
-          const backLabel = slot.card.isGuild ? '길드' : ['', 'I', 'II', 'III'][state.age];
           return `
-            <div class="pyr-slot card-back back-${backType}"
-              style="left:${leftPct}%; top:${topPct}%; width:${widthPct}%;">
-              <div class="card-back-inner">
-                <span class="back-emblem">${backLabel}</span>
-              </div>
+            <div class="pyr-slot card-back back-${backType}" style="${posStyle}">
+              ${CardArtworks.renderCardBackSvg(state.age, slot.card.isGuild)}
             </div>
           `;
         }
 
         const card = slot.card;
         const costInfo = isOpen ? Cost.calculateCardCost(activePlayer, oppPlayer, card) : null;
-        const tooltip = `${card.name} (${Cards.COLOR_LABELS[card.color]}) - ${Cards.describeCardEffect(card)}`;
 
-        return `
-          <div class="pyr-slot card-front color-${card.color} ${isOpen ? 'is-open' : 'is-blocked'} ${isSelected ? 'is-selected' : ''} ${viewerCanAct && isOpen ? 'is-clickable' : ''}"
-            data-slot="${slot.slotIndex}"
-            title="${escapeHtml(tooltip)}"
-            style="left:${leftPct}%; top:${topPct}%; width:${widthPct}%;">
-            <div class="card-header">
-              <span class="card-cost">${Icons.renderCostPills(card.cost)}</span>
-              <span class="card-chains">
-                ${card.chainIn ? Icons.chainBadge(card.chainIn, 'in') : ''}
-                ${card.chainOut ? Icons.chainBadge(card.chainOut, 'out') : ''}
-              </span>
-            </div>
-            <div class="card-name">${escapeHtml(card.name)}</div>
-            <div class="card-effect-box">${renderCardEffectMain(card)}</div>
-            ${isOpen ? renderCostBadge(costInfo, true) : ''}
-          </div>
-        `;
+        return CardArtworks.renderBuildingCardHtml(card, {
+          isOpen,
+          isBlocked: !isOpen,
+          isSelected,
+          isClickable: viewerCanAct && isOpen,
+          slotIndex: slot.slotIndex,
+          costInfo,
+          extraClass: 'pyr-slot',
+          style: posStyle,
+        });
       })
       .join('');
 
@@ -135,6 +76,7 @@
   }
 
   function renderMilitaryAndTokens(state) {
+    const { Icons } = SWDuel;
     const pos = state.militaryPos;
     const cells = [];
     for (let i = -9; i <= 9; i++) {
@@ -164,7 +106,7 @@
       cells.push(`
         <div class="${cellClass} ${isPawn ? 'has-pawn' : ''} ${lootUsed ? 'loot-used' : ''}" title="군사 위치 ${i}">
           <span class="mil-label">${badge}</span>
-          ${isPawn ? '<span class="conflict-pawn" title="분쟁 말">⚔️</span>' : ''}
+          ${isPawn ? `<span class="conflict-pawn" title="분쟁 말">${Icons.shieldSvg(1, 20)}</span>` : ''}
         </div>
       `);
     }
@@ -173,6 +115,7 @@
       .map(
         (t) => `
       <div class="progress-token" title="${escapeHtml(t.name)}: ${escapeHtml(t.desc)}">
+        <div class="pt-icon">${Icons.progressTokenMiniSvg(20)}</div>
         <div class="pt-name">${escapeHtml(t.name)}</div>
         <div class="pt-desc">${escapeHtml(t.desc)}</div>
       </div>
@@ -206,7 +149,7 @@
   }
 
   function renderPlayerPanel(state, playerIndex, isOpponentTop) {
-    const { Cost, Icons, Cards } = SWDuel;
+    const { Cost, Icons, Cards, CardArtworks } = SWDuel;
     const player = state.players[playerIndex];
     const opp = state.players[1 - playerIndex];
     const isCurrent = state.currentPlayer === playerIndex && state.phase !== 'GAME_OVER';
@@ -226,7 +169,8 @@
           .map(
             (c) => `
           <span class="city-chip color-${c.color}" title="${escapeHtml(c.name)}: ${escapeHtml(Cards.describeCardEffect(c))}">
-            ${escapeHtml(c.name)}${c.chainOut ? ` ${Icons.CHAIN_META[c.chainOut].symbol}` : ''}
+            <span class="city-chip-name">${escapeHtml(c.name)}</span>
+            ${c.chainOut ? Icons.chainSvg(c.chainOut, 15, 'out') : ''}
           </span>
         `
           )
@@ -236,28 +180,11 @@
       .filter(Boolean)
       .join('');
 
-    // 불가사의 목록
+    // 불가사의 목록 (1.55 : 1 실물 카드 UI)
     const wondersHtml = player.wonders
       .map((w) => {
         const wCost = !w.built && !w.removed ? Cost.calculateWonderCost(player, opp, w) : null;
-        const statusLabel = w.built
-          ? `건설 완료 (${w.builtCardAge}시대)`
-          : w.removed
-            ? '7개 제한으로 제거'
-            : wCost.affordable
-              ? `건설 가능 (${wCost.totalCoins}원)`
-              : `필요 ${wCost.totalCoins}원`;
-        return `
-          <div class="wonder-mini ${w.built ? 'w-built' : w.removed ? 'w-removed' : 'w-unbuilt'}" title="${escapeHtml(w.desc)}">
-            <div class="w-top">
-              <span class="w-name">${escapeHtml(w.name)}</span>
-              <span class="w-vp">${w.effect.vp ? `🏆${w.effect.vp}` : ''}</span>
-            </div>
-            <div class="w-cost">${Icons.renderCostPills(w.cost)}</div>
-            <div class="w-desc">${escapeHtml(w.desc)}</div>
-            <div class="w-status">${statusLabel}</div>
-          </div>
-        `;
+        return CardArtworks.renderWonderCardHtml(w, { costInfo: wCost });
       })
       .join('');
 
@@ -265,7 +192,7 @@
     const tradePrices = ['wood', 'clay', 'stone', 'glass', 'papyrus']
       .map((r) => {
         const price = Cost.getTradeUnitPrice(prod, oppProd, r);
-        return `<span class="trade-chip ${price === 1 ? 'discounted' : ''}" title="${Icons.RESOURCE_META[r].label} 교역 비용">${Icons.RESOURCE_META[r].short}:${price}원</span>`;
+        return `<span class="trade-chip ${price === 1 ? 'discounted' : ''}" title="${Icons.RESOURCE_META[r].label} 교역 비용">${Icons.resourceSvg(r, 15)}<span>${price}원</span></span>`;
       })
       .join('');
 
@@ -274,7 +201,7 @@
       .join('');
 
     const tokensHtml = player.tokens
-      .map((t) => `<span class="owned-token" title="${escapeHtml(t.desc)}">${escapeHtml(t.name)}</span>`)
+      .map((t) => `<span class="owned-token" title="${escapeHtml(t.desc)}">${Icons.progressTokenMiniSvg(14)} ${escapeHtml(t.name)}</span>`)
       .join('');
 
     return `
@@ -287,9 +214,9 @@
             ${isCurrent ? '<span class="active-turn-pill">현재 차례</span>' : ''}
           </div>
           <div class="player-stats">
-            <span class="stat-pill stat-coin" title="보유 코인">🪙 <strong>${player.coins}원</strong></span>
-            <span class="stat-pill stat-mil" title="군사 영역 점수">⚔️ 우세 ${milVp}점</span>
-            <span class="stat-pill stat-sci" title="수집한 고유 과학 기호">🧪 ${sciUnique}/6 ${sciHtml}</span>
+            <span class="stat-pill stat-coin" title="보유 코인">${Icons.coinSvg(player.coins, 18)} <strong>${player.coins}원</strong></span>
+            <span class="stat-pill stat-mil" title="군사 영역 점수">${Icons.shieldSvg(1, 17)} 우세 ${milVp}점</span>
+            <span class="stat-pill stat-sci" title="수집한 고유 과학 기호">${Icons.scienceSvg('globe', 17)} ${sciUnique}/6 ${sciHtml}</span>
             <span class="stat-pill stat-trade" title="부족 자원 1개당 교역 단가">${tradePrices}</span>
           </div>
         </div>
@@ -315,7 +242,7 @@
     const pIdx = state.currentPlayer;
     const player = state.players[pIdx];
     if (player.isAI) {
-      return `<div class="action-dock ai-thinking">🤖 ${escapeHtml(player.name)}이(가) 최선의 수를 계산하고 있습니다...</div>`;
+      return `<div class="action-dock ai-thinking">${escapeHtml(player.name)}이(가) 최선의 수를 계산하고 있습니다...</div>`;
     }
 
     const { Engine, Cost, Cards, Icons } = SWDuel;
@@ -415,7 +342,7 @@
   }
 
   function renderModals(state, uiState) {
-    const { Icons, Tokens, Cards } = SWDuel;
+    const { Icons, Tokens, Cards, CardArtworks } = SWDuel;
 
     if (uiState.showNewGameModal) {
       return `
@@ -427,11 +354,11 @@
               <label>게임 모드</label>
               <div class="mode-grid">
                 <button class="mode-card ${uiState.newGameMode === 'ai' ? 'selected' : ''}" data-action="set-mode" data-mode="ai">
-                  <strong>🤖 스마트 AI 대전</strong>
+                  <strong>스마트 AI 대전</strong>
                   <small>자원·과학·군사·불가사의를 평가하는 휴리스틱 AI와 대결</small>
                 </button>
                 <button class="mode-card ${uiState.newGameMode === 'local' ? 'selected' : ''}" data-action="set-mode" data-mode="local">
-                  <strong>👥 로컬 2인 (Hot-seat)</strong>
+                  <strong>로컬 2인 (Hot-seat)</strong>
                   <small>한 화면에서 두 플레이어가 번갈아 플레이</small>
                 </button>
               </div>
@@ -466,20 +393,17 @@
 
     if (uiState.showDiscardModal) {
       const cardsHtml = state.discardPile
-        .map(
-          (c) => `
-        <div class="modal-card-item color-${c.color}">
-          <strong>${escapeHtml(c.name)}</strong> <small>(${c.age}시대)</small>
-          <div>${escapeHtml(Cards.describeCardEffect(c))}</div>
-        </div>
-      `
+        .map((c) =>
+          CardArtworks.renderBuildingCardHtml(c, {
+            extraClass: 'modal-visual-card',
+          })
         )
         .join('');
       return `
         <div class="modal-backdrop">
           <div class="modal-box modal-lg">
             <h2>버림 더미 (${state.discardPile.length}장)</h2>
-            <div class="discard-grid">${cardsHtml || '<p class="muted">버려진 카드가 없습니다.</p>'}</div>
+            <div class="discard-visual-grid">${cardsHtml || '<p class="muted">버려진 카드가 없습니다.</p>'}</div>
             <div class="modal-actions">
               <button class="btn-primary" data-action="close-discard">닫기</button>
             </div>
@@ -490,22 +414,18 @@
 
     if (!state) return '';
 
-    // 불가사의 드래프트 모달
+    // 불가사의 드래프트 모달 (1.55 : 1 실물 스타일 불가사의 카드)
     if (state.phase === 'WONDER_DRAFT') {
       const picker = state.players[state.currentPlayer];
       const stepLabels = state.draft.round === 1 ? '1차 드래프트 (순서 1-2-1)' : '2차 드래프트 (순서 2-1-2)';
       const poolHtml = state.draft.pool
-        .map(
-          (w) => `
-        <button class="draft-wonder-card" data-action="draft-wonder" data-wonder="${w.id}" ${picker.isAI ? 'disabled' : ''}>
-          <div class="dw-head">
-            <strong>${escapeHtml(w.name)}</strong>
-            ${w.effect.vp ? `<span class="eff-vp">🏆${w.effect.vp}</span>` : ''}
-          </div>
-          <div class="dw-cost">${Icons.renderCostPills(w.cost)}</div>
-          <div class="dw-desc">${escapeHtml(w.desc)}</div>
-        </button>
-      `
+        .map((w) =>
+          CardArtworks.renderWonderCardHtml(w, {
+            asButton: true,
+            disabled: picker.isAI,
+            extraClass: 'draft-wonder-btn',
+            extraAttrs: `data-action="draft-wonder" data-wonder="${w.id}"`,
+          })
         )
         .join('');
 
@@ -555,7 +475,7 @@
             const t = Tokens.TOKENS_BY_ID[id];
             return `
               <button class="modal-choice-btn" data-action="pick-token" data-token="${t.id}">
-                <strong>${escapeHtml(t.name)}</strong>
+                <strong>${Icons.progressTokenMiniSvg(18)} ${escapeHtml(t.name)}</strong>
                 <span>${escapeHtml(t.desc)}</span>
               </button>
             `;
@@ -578,12 +498,11 @@
         const btns = pa.eligibleCardIds
           .map((id) => {
             const c = target.cards.find((card) => card.id === id);
-            return `
-              <button class="modal-choice-btn" data-action="destroy-card" data-card="${c.id}">
-                <strong>${escapeHtml(c.name)}</strong>
-                <span>${escapeHtml(Cards.describeCardEffect(c))}</span>
-              </button>
-            `;
+            return CardArtworks.renderBuildingCardHtml(c, {
+              isClickable: true,
+              extraClass: 'modal-visual-card modal-pick-card',
+              extraAttrs: `data-action="destroy-card" data-card="${c.id}"`,
+            });
           })
           .join('');
         return `
@@ -591,7 +510,7 @@
             <div class="modal-box modal-md">
               <h2>상대 ${colorName} 카드 파괴</h2>
               <p class="modal-sub">${escapeHtml(target.name)}의 도시에서 파괴할 카드를 선택하세요.</p>
-              <div class="choice-list">${btns}</div>
+              <div class="discard-visual-grid">${btns}</div>
             </div>
           </div>
         `;
@@ -599,13 +518,12 @@
 
       if (pa.type === 'BUILD_FROM_DISCARD') {
         const btns = state.discardPile
-          .map(
-            (c) => `
-          <button class="modal-choice-btn color-${c.color}" data-action="build-discard" data-card="${c.id}">
-            <strong>${escapeHtml(c.name)}</strong> <small>(${c.age}시대)</small>
-            <span>${escapeHtml(Cards.describeCardEffect(c))}</span>
-          </button>
-        `
+          .map((c) =>
+            CardArtworks.renderBuildingCardHtml(c, {
+              isClickable: true,
+              extraClass: 'modal-visual-card modal-pick-card',
+              extraAttrs: `data-action="build-discard" data-card="${c.id}"`,
+            })
           )
           .join('');
         return `
@@ -613,7 +531,7 @@
             <div class="modal-box modal-lg">
               <h2>마우솔로스의 영묘 — 버림 더미 무료 건설</h2>
               <p class="modal-sub">버림 더미에서 무료로 즉시 건설할 카드 1장을 선택하세요.</p>
-              <div class="discard-grid">${btns}</div>
+              <div class="discard-visual-grid">${btns}</div>
             </div>
           </div>
         `;
@@ -624,9 +542,9 @@
     if (state.phase === 'GAME_OVER' && state.result) {
       const r = state.result;
       const victoryMap = {
-        military: '군사적 패권 승리 ⚔️',
-        science: '과학적 패권 승리 🧪',
-        civilian: '시민 승리 🏆',
+        military: `${Icons.shieldSvg(1, 18)} 군사적 패권 승리`,
+        science: `${Icons.scienceSvg('globe', 18)} 과학적 패권 승리`,
+        civilian: `${Icons.vpLaurelSvg('', 20)} 시민 승리`,
       };
       const s0 = r.scores[0];
       const s1 = r.scores[1];
@@ -679,6 +597,7 @@
   }
 
   function renderApp(container, state, uiState) {
+    const { Icons } = SWDuel;
     if (!state) {
       container.innerHTML = renderModals(null, uiState);
       return;
@@ -691,7 +610,7 @@
     container.innerHTML = `
       <header class="top-bar">
         <div class="brand">
-          <span class="brand-logo">🏛️</span>
+          <span class="brand-logo">${Icons.wonderMiniSvg(30)}</span>
           <div>
             <h1>세븐 원더스 듀얼 <small>7 Wonders Duel</small></h1>
           </div>

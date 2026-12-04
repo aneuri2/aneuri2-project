@@ -13,6 +13,7 @@ const AI = require('../src/engine/ai');
 // UI 렌더러 스모크 테스트를 위한 window/SWDuel 연결
 global.window = global;
 require('../src/ui/icons');
+const CardArtworks = require('../src/ui/cardArtworks');
 require('../src/ui/render');
 
 function runTests() {
@@ -205,6 +206,31 @@ function runTests() {
     if (safety > results.maxTurns) results.maxTurns = safety;
   }
   console.log('   시뮬레이션 15판 결과:', results);
+
+  console.log('7. 73종 건물 카드 및 12종 불가사의 고유 SVG 일러스트 무결성 검증...');
+  const seenCardBodies = new Set();
+  for (const card of Cards.ALL_CARDS) {
+    assert(CardArtworks.CARD_ART_BUILDERS[card.id], `${card.id} 카드 일러스트 누락`);
+    const html = CardArtworks.renderBuildingCardHtml(card, { isOpen: true });
+    assert(html.includes('<svg') && html.includes('duel-card-name-banner'), `${card.id} 카드 HTML 구조 오류`);
+    assert(html.includes(card.name), `${card.id} 카드 한글명 누락`);
+    const svg = CardArtworks.getCardArtworkSvg(card);
+    // 고유 일러스트 중복 재사용 여부 검증 (uid 접두사 정규화 후 비교)
+    const normalized = svg.replace(/art_\d+/g, 'ID');
+    assert(!seenCardBodies.has(normalized), `${card.id} 카드 일러스트가 다른 카드와 중복됨`);
+    seenCardBodies.add(normalized);
+  }
+  const seenWonderBodies = new Set();
+  for (const w of Wonders.WONDERS) {
+    assert(CardArtworks.WONDER_ART_BUILDERS[w.id], `${w.id} 불가사의 일러스트 누락`);
+    const html = CardArtworks.renderWonderCardHtml(w);
+    assert(html.includes('<svg') && html.includes('wonder-name-banner'), `${w.id} 불가사의 HTML 구조 오류`);
+    assert(html.includes(w.name), `${w.id} 불가사의 한글명 누락`);
+    const svg = CardArtworks.getWonderArtworkSvg(w.id).replace(/art_\d+/g, 'ID');
+    assert(!seenWonderBodies.has(svg), `${w.id} 불가사의 일러스트가 중복됨`);
+    seenWonderBodies.add(svg);
+  }
+
   console.log('✅ 모든 엔진·규칙·AI·UI 테스트 통과!');
 }
 
