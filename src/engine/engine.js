@@ -91,7 +91,7 @@
   function createInitialState(options = {}) {
     const { Wonders, Tokens } = getModules();
     const rng = options.rng || Math.random;
-    const mode = options.mode === 'ai' ? 'ai' : 'local';
+    const mode = options.mode === 'ai' ? 'ai' : options.mode === 'online' ? 'online' : 'local';
     const p1Name = options.p1Name || '플레이어 1';
     const p2Name = options.p2Name || (mode === 'ai' ? '스마트 AI' : '플레이어 2');
 
@@ -645,12 +645,39 @@
     return state;
   }
 
+  function getActorIndex(state) {
+    if (!state || state.phase === 'GAME_OVER') return null;
+    if (state.phase === 'CHOOSE_STARTER') return state.starterChooser;
+    if (state.pendingAction) return state.pendingAction.playerIndex;
+    return state.currentPlayer;
+  }
+
+  function applyDispatchAction(prevState, payload, rng = Math.random) {
+    if (!payload || !payload.kind) {
+      throw new Error('유효하지 않은 게임 액션입니다.');
+    }
+    switch (payload.kind) {
+      case 'DRAFT_WONDER':
+        return draftWonder(prevState, payload.wonderId, rng);
+      case 'CHOOSE_STARTER':
+        return chooseAgeStarter(prevState, payload.starterIndex);
+      case 'TURN_ACTION':
+        return applyPlayerAction(prevState, payload.action, rng);
+      case 'PENDING_CHOICE':
+        return resolvePendingChoice(prevState, payload.choice, rng);
+      default:
+        throw new Error(`알 수 없는 액션 종류: ${payload.kind}`);
+    }
+  }
+
   SWDuel.Engine = {
     createInitialState,
     draftWonder,
     isSlotAvailable,
     getAvailableSlots,
     getTotalBuiltWonders,
+    getActorIndex,
+    applyDispatchAction,
     applyPlayerAction,
     resolvePendingChoice,
     chooseAgeStarter,
