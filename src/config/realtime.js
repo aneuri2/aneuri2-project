@@ -8,7 +8,8 @@
  */
 window.SWDUEL_REALTIME_CONFIG = window.SWDUEL_REALTIME_CONFIG || {
   wsUrl: '',
-  supabaseUrl: '',
-  supabaseAnonKey: '',
+  supabaseUrl: 'https://cdazseoswiztwlpioxrf.supabase.co',
+  supabaseAnonKey:
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkYXpzZW9zd2l6dHdscGlveHJmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwNzUwNDQsImV4cCI6MjExMjY1MTA0NH0.g8Jdu_YRVL6Zj1bF9ETb8ZvKOL5xCpbHpddu89v41YE',
   supabaseTable: 'duel_rooms',
 };

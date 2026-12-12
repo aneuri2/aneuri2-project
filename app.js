@@ -494,12 +494,20 @@
       case 'save-sync-config':
         if (RoomSync) {
           const cur = RoomSync.resolveConfig();
-          RoomSync.saveRuntimeConfig({
-            wsUrl: (uiState.cfgWsUrl !== null ? uiState.cfgWsUrl : cur.wsUrl || '').trim(),
-            supabaseUrl: (uiState.cfgSupaUrl !== null ? uiState.cfgSupaUrl : cur.supabaseUrl || '').trim(),
-            supabaseAnonKey: (uiState.cfgSupaKey !== null ? uiState.cfgSupaKey : cur.supabaseAnonKey || '').trim(),
-          });
+          const defaults = RoomSync.getDefaultConfig ? RoomSync.getDefaultConfig() : {};
+          const nextWsUrl = (uiState.cfgWsUrl !== null ? uiState.cfgWsUrl : cur.wsUrl || '').trim();
+          const nextSupaUrl = (uiState.cfgSupaUrl !== null ? uiState.cfgSupaUrl : cur.supabaseUrl || '').trim();
+          const nextSupaKey = (uiState.cfgSupaKey !== null ? uiState.cfgSupaKey : cur.supabaseAnonKey || '').trim();
+
+          const customCfg = {};
+          if (nextWsUrl && nextWsUrl !== (defaults.wsUrl || '')) customCfg.wsUrl = nextWsUrl;
+          if (nextSupaUrl && nextSupaUrl !== (defaults.supabaseUrl || '')) customCfg.supabaseUrl = nextSupaUrl;
+          if (nextSupaKey && nextSupaKey !== (defaults.supabaseAnonKey || '')) customCfg.supabaseAnonKey = nextSupaKey;
+          RoomSync.saveRuntimeConfig(customCfg);
         }
+        uiState.cfgWsUrl = null;
+        uiState.cfgSupaUrl = null;
+        uiState.cfgSupaKey = null;
         uiState.showSyncConfig = false;
         uiState.onlineError = '';
         render();
@@ -507,9 +515,9 @@
 
       case 'clear-sync-config':
         if (RoomSync) RoomSync.saveRuntimeConfig({});
-        uiState.cfgWsUrl = '';
-        uiState.cfgSupaUrl = '';
-        uiState.cfgSupaKey = '';
+        uiState.cfgWsUrl = null;
+        uiState.cfgSupaUrl = null;
+        uiState.cfgSupaKey = null;
         uiState.onlineError = '';
         render();
         break;

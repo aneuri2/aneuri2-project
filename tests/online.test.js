@@ -221,10 +221,92 @@ function testOnlineUiRendering() {
   assert(container.innerHTML.includes('상대방의 행동을 기다리는 중'));
 }
 
+function testDefaultSupabaseConfigAndOverride() {
+  console.log('4. 기본 Supabase Realtime 설정, 모달 초기값 및 localStorage 우선순위 검증...');
+  const expectedUrl = 'https://cdazseoswiztwlpioxrf.supabase.co';
+  const expectedKey =
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkYXpzZW9zd2l6dHdscGlveHJmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwNzUwNDQsImV4cCI6MjExMjY1MTA0NH0.g8Jdu_YRVL6Zj1bF9ETb8ZvKOL5xCpbHpddu89v41YE';
+
+  const prevRealtimeConfig = global.SWDUEL_REALTIME_CONFIG;
+  const prevLocalStorage = global.localStorage;
+  const store = new Map();
+  global.localStorage = {
+    getItem(k) {
+      return store.has(k) ? store.get(k) : null;
+    },
+    setItem(k, v) {
+      store.set(k, String(v));
+    },
+    removeItem(k) {
+      store.delete(k);
+    },
+  };
+
+  try {
+    delete global.SWDUEL_REALTIME_CONFIG;
+    delete require.cache[require.resolve('../src/config/realtime')];
+    require('../src/config/realtime');
+
+    const cfg = RoomSync.resolveConfig();
+    assert.strictEqual(cfg.wsUrl, '', 'WebSocket URL 기본값은 빈 문자열이어야 함');
+    assert.strictEqual(cfg.supabaseUrl, expectedUrl);
+    assert.strictEqual(cfg.supabaseAnonKey, expectedKey);
+    assert.strictEqual(cfg.mode, 'supabase', 'localStorage 미설정 시 기본 모드는 supabase여야 함');
+
+    const client = RoomSync.createClient();
+    assert.strictEqual(client.mode, 'supabase');
+
+    const container = { innerHTML: '' };
+    global.SWDuel.UI.renderApp(container, Engine.createInitialState({ mode: 'local' }), {
+      showNewGameModal: true,
+      newGameMode: 'online',
+      showSyncConfig: true,
+      cfgWsUrl: null,
+      cfgSupaUrl: null,
+      cfgSupaKey: null,
+    });
+    assert(container.innerHTML.includes(`Supabase Realtime 연동 (${expectedUrl})`));
+    assert(container.innerHTML.includes(`data-field="cfg-ws-url" placeholder="예: ws://localhost:8080/ws 또는 wss://..." value=""`));
+    assert(container.innerHTML.includes(`data-field="cfg-supa-url" placeholder="https://xxxx.supabase.co" value="${expectedUrl}"`));
+    assert(container.innerHTML.includes(`data-field="cfg-supa-key" placeholder="eyJ..." value="${expectedKey}"`));
+
+    // 사용자가 직접 수정·저장한 경우 localStorage 값이 우선 적용되는지 검증
+    RoomSync.saveRuntimeConfig({
+      supabaseUrl: 'https://custom-project.supabase.co',
+      supabaseAnonKey: 'custom-anon-key',
+    });
+    const overridden = RoomSync.resolveConfig();
+    assert.strictEqual(overridden.mode, 'supabase');
+    assert.strictEqual(overridden.supabaseUrl, 'https://custom-project.supabase.co');
+    assert.strictEqual(overridden.supabaseAnonKey, 'custom-anon-key');
+
+    // WebSocket URL 직접 저장 시 websocket 모드로 전환
+    RoomSync.saveRuntimeConfig({ wsUrl: 'wss://custom.example.com/ws' });
+    const wsOverridden = RoomSync.resolveConfig();
+    assert.strictEqual(wsOverridden.mode, 'websocket');
+    assert.strictEqual(wsOverridden.wsUrl, 'wss://custom.example.com/ws');
+
+    // 빈 설정 저장 시 localStorage 키가 제거되고 기본값으로 복귀
+    RoomSync.saveRuntimeConfig({});
+    assert.strictEqual(store.size, 0);
+    const restored = RoomSync.resolveConfig();
+    assert.strictEqual(restored.mode, 'supabase');
+    assert.strictEqual(restored.supabaseUrl, expectedUrl);
+    assert.strictEqual(restored.supabaseAnonKey, expectedKey);
+  } finally {
+    if (prevRealtimeConfig === undefined) delete global.SWDUEL_REALTIME_CONFIG;
+    else global.SWDUEL_REALTIME_CONFIG = prevRealtimeConfig;
+
+    if (prevLocalStorage === undefined) delete global.localStorage;
+    else global.localStorage = prevLocalStorage;
+  }
+}
+
 (async () => {
   await testSha256AndLocalBus();
   await testWebSocketServer();
   testOnlineUiRendering();
+  testDefaultSupabaseConfigAndOverride();
   console.log('✅ 모든 온라인 방·비밀번호·실시간 동기화·UI 테스트 통과!');
 })().catch((err) => {
   console.error('❌ 테스트 실패:', err);

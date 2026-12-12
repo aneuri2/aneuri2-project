@@ -156,6 +156,16 @@
     } catch (_) {}
   }
 
+  function getDefaultConfig() {
+    const globalCfg = (typeof root !== 'undefined' && root.SWDUEL_REALTIME_CONFIG) || {};
+    return {
+      wsUrl: globalCfg.wsUrl || '',
+      supabaseUrl: globalCfg.supabaseUrl || '',
+      supabaseAnonKey: globalCfg.supabaseAnonKey || '',
+      supabaseTable: globalCfg.supabaseTable || 'duel_rooms',
+    };
+  }
+
   function resolveConfig(override = {}) {
     let stored = {};
     try {
@@ -173,7 +183,7 @@
       }
     } catch (_) {}
 
-    const globalCfg = (typeof root !== 'undefined' && root.SWDUEL_REALTIME_CONFIG) || {};
+    const globalCfg = getDefaultConfig();
     const merged = {
       wsUrl: override.wsUrl ?? (queryWs || stored.wsUrl || globalCfg.wsUrl || ''),
       supabaseUrl: override.supabaseUrl ?? (stored.supabaseUrl || globalCfg.supabaseUrl || ''),
@@ -196,7 +206,11 @@
   function saveRuntimeConfig(cfg) {
     try {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(cfg || {}));
+        if (!cfg || Object.keys(cfg).length === 0) {
+          localStorage.removeItem(CONFIG_STORAGE_KEY);
+        } else {
+          localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(cfg));
+        }
       }
     } catch (_) {}
   }
@@ -816,6 +830,7 @@
     generateRoomCode,
     generatePlayerId,
     hashRoomPassword,
+    getDefaultConfig,
     resolveConfig,
     saveRuntimeConfig,
     saveSession,
